@@ -165,21 +165,96 @@ static int SelfTest() {
         bool wavyNeverBlinks = true;
         for(int i=0;i<600;++i) { Frames(1); wavyNeverBlinks &= project.WavyEyeIsOpen(); }
         check(wavyNeverBlinks,"Wavy eye stays open through the blink cycle");
+        Menu::SetUseMicrophone(1); Simulator::audioLevel=0.9f; Frames(120);
+        check(project.MouthIsStill(),"Wavy ignores microphone mouth animation");
+        Menu::SetUseBoopSensor(1);
+        Simulator::boop=true; Frames(60);
+        check(project.WavyEyeIsOpen(),"Wavy ignores the enabled boop sensor");
+        Simulator::boop=false; Frames(2);
         Press(VK_RIGHT); Frames(10);
-        check(Menu::GetFaceState()==0,"face selection wraps through all ten faces");
+        check(Menu::GetFaceState()==10,"Tongue face is selectable");
+        Frames(180); Screenshot("simulator-tongue.bmp");
+        check(project.TongueEyeIsOpen(),"Tongue X eye stays open");
+        check(project.MouthIsStill(),"Tongue ignores microphone mouth animation");
+        Simulator::boop=true; Frames(60);
+        check(project.TongueEyeIsOpen(),"Tongue ignores the enabled boop sensor");
+        Simulator::boop=false; Frames(2);
+        Press('M'); Frames(60); Screenshot("simulator-tongue-matrix.bmp"); Press('M');
+        Press(VK_RIGHT); Frames(120);
+        check(Menu::GetFaceState()==11,"Stereo equalizer face is selectable");
+        check(project.BaseTopologyRestored(),"leaving Tongue restores the normal face mesh");
+        Screenshot("simulator-stereo.bmp");
+        auto stereoLit=[]() {
+            return std::count_if(std::begin(Simulator::panels),std::end(Simulator::panels),[](rgb24 c){return c.red || c.green || c.blue;});
+        };
+        check(stereoLit()>50,"Stereo equalizer responds to audio");
+        Simulator::audioLevel=0; Frames(300);
+        check(stereoLit()==0,"Stereo equalizer and peak bars decay to silence");
+        Simulator::audioLevel=0.9f;
+        Press(VK_RIGHT); Frames(120);
+        check(Menu::GetFaceState()==0,"face selection wraps through all twelve faces");
+        check(project.BaseTopologyRestored(),"leaving Tongue restores the normal face mesh");
+        check(!project.MouthIsStill(),"microphone mouth animation resumes on the default face");
+        Simulator::audioLevel=0;
         Press(VK_RETURN); check(Menu::GetCurrentMenu()==1,"Enter advances firmware settings");
         for(int i=0;i<12;++i) Press(VK_RETURN);
         check(Menu::GetCurrentMenu()==0,"settings navigation wraps to faces");
         Press(VK_UP); Frames(30); check(Games::Instance().Active(),"Up opens activity picker"); Screenshot("simulator-menu.bmp");
+        auto checkMenuPreview=[&]() {
+            int lit=0, filtered=0;
+            for (int y=0;y<32;++y) for (int x=0;x<51;++x) {
+                RGBColor preview=Games::Instance().PreviewPixel(x,y);
+                RGBColor panel=Games::Instance().Pixel(x,y);
+                bool on=preview.R || preview.G || preview.B;
+                lit+=on;
+                filtered+=!on && (panel.R || panel.G || panel.B);
+            }
+            check(lit>50 && lit<51*32/2 && filtered>500,"OLED menu preview retains text without a white backdrop");
+        };
+        checkMenuPreview();
         Press(VK_RETURN); Press(VK_SPACE); Frames(90); Screenshot("simulator-slots.bmp");
+        Frames(240);
+        int spinsSinceWin=1, slotWins=0;
+        bool validIntervals=true, validSymbols=true;
+        for (int spin=0;spin<40;++spin) {
+            Press(VK_SPACE);
+            // Repeated presses during an animation must not count as new spins.
+            Press(VK_SPACE); Frames(300);
+            ++spinsSinceWin;
+            validSymbols &= !Games::Instance().SlotsSpinning()
+                && Games::Instance().SlotsWon()==Games::Instance().SlotsMatch();
+            if (Games::Instance().SlotsWon()) {
+                validIntervals &= spinsSinceWin>=3 && spinsSinceWin<=5;
+                ++slotWins; spinsSinceWin=0;
+            } else validIntervals &= spinsSinceWin<5;
+        }
+        check(validIntervals && slotWins>=8,"Slots wins every three to five completed spins");
+        check(validSymbols,"Slots reel symbols agree with every win and loss");
         Press(VK_UP); Press(VK_RIGHT); Press(VK_RETURN);
         Simulator::mouseY=24; Simulator::mouseButtons=1; Simulator::mouseChanged=true;
         Frames(2); Simulator::mouseButtons=0; Simulator::mouseChanged=true; Frames(60);
         Screenshot("simulator-pong.bmp"); Press(VK_UP);
         Press(VK_LEFT); // return to first entry before opening Movies
         Press(VK_RIGHT); Press(VK_RIGHT); Press(VK_RETURN); Frames(20);
+        checkMenuPreview();
         for(int i=0;i<Movies::Count;++i) {
-            Press(VK_RETURN); Frames(20); Press(VK_RIGHT);
+            Press(VK_RETURN); Frames(20);
+            if (i == Movies::Dino) {
+                check(Games::Instance().FastCanvasActive(),"Dino movie uses the game canvas");
+                int jumpingFrames=0;
+                for (int frame=0;frame<600;++frame) {
+                    Frames(1);
+                    bool airborne=false;
+                    for (int y=7;y<16;++y) for (int x=3;x<15;++x) {
+                        RGBColor c=Games::Instance().Pixel(x,y);
+                        airborne |= c.R==225 && c.G==225 && c.B==225;
+                    }
+                    jumpingFrames+=airborne;
+                }
+                check(jumpingFrames>60,"Dino movie runs and jumps without input");
+                Screenshot("simulator-dino-movie.bmp");
+            }
+            Press(VK_RIGHT);
         }
         check(Games::Instance().Active(),"every movie selection and playback wraps safely");
         Screenshot("simulator-movies.bmp");
@@ -206,6 +281,27 @@ static int SelfTest() {
         Press(VK_UP); Press(VK_RIGHT); Press(VK_RETURN); Frames(180); Screenshot("simulator-merge.bmp");
         Press('B'); check(Games::Instance().BSODActive(),"B opens blue screen"); Press('B');
         check(!Games::Instance().BSODActive(),"B closes blue screen");
+        Press(VK_UP); Press(VK_RIGHT); Press(VK_RETURN); Frames(5);
+        Press(VK_RIGHT); Frames(60);
+        check(ColorPicker::Instance().Choice(ColorPicker::Antenna)==1,"Colors menu changes antenna body independently");
+        Press(VK_RETURN);
+        for (int i=0;i<4;++i) Press(VK_RIGHT);
+        Frames(60);
+        check(ColorPicker::Instance().Choice(ColorPicker::End)==4,"Colors menu changes antenna end independently");
+        check((Simulator::antenna[0]&0xff0000)!=0 && (Simulator::antenna[0]&0xffff)==0
+            && (Simulator::antenna[4]&0xff00)!=0 && (Simulator::antenna[4]&0xff00ff)==0,
+            "antenna body is red and end is green after fading");
+        Press(VK_RETURN);
+        for (int i=0;i<6;++i) Press(VK_RIGHT);
+        check(ColorPicker::Instance().Choice(ColorPicker::Face)==6 && EEPROM.read(66)==6,
+            "Colors menu saves face color separately");
+        Screenshot("simulator-colors.bmp");
+        Press(VK_UP); Press(VK_UP); Frames(60);
+        check(std::any_of(std::begin(Simulator::panels),std::end(Simulator::panels),[](rgb24 c){return c.blue>100 && c.red==0 && c.green==0;}),
+            "selected face color renders after leaving Colors");
+        for (int target=0;target<3;++target)
+            while (ColorPicker::Instance().Choice(target)) ColorPicker::Instance().Change(target,-1);
+        Frames(60);
         report<<"All simulator smoke checks passed.\n"; return 0;
     } catch(const std::exception& error) { report<<error.what()<<"\n"; return 1; }
 }

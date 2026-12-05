@@ -92,7 +92,14 @@ public:
         cactusHeight[0]=7; cactusHeight[1]=8;
         lastDinoGapWasPair=false;
     }
-    FLASHMEM __attribute__((noinline)) void UpdateDino(float dt,bool jump) {
+    FLASHMEM __attribute__((noinline)) void UpdateDino(float dt,bool jump,bool autoplay=false) {
+        if (autoplay) {
+            if (dead) ResetDino();
+            if (ready) ready=false;
+            float speed=18+dinoRunTime*6.0f;
+            for (int i=0;i<2;++i)
+                if (cactusX[i]+5>9 && cactusX[i]<13+speed*0.18f) jump=true;
+        }
         if (dead && jump) ResetDino();
         // Reach ~16 pixels, leaving a generous window above the tallest cactus.
         if (jump && dinoY<=0) { ready=false; dinoV=66; }

@@ -29,6 +29,8 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio
 
     pM.Reset();
     wavySelected = false;
+    tongueSelected = false;
+    stereoSelected = false;
 
 #ifdef MORSEBUTTON
     SelectFaceFromMorse(mode);
@@ -37,13 +39,29 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio
 #endif
 
     UpdateFace(ratio);
+    stereo.Update(MicrophoneFourier::GetFourierFiltered(),stereoSelected && Menu::UseMicrophone());
+    static SimpleMaterial pickedFace(RGBColor(255,255,255));
+    auto& picker=ColorPicker::Instance();
+    pickedFace.SetRGB(picker.Color(ColorPicker::Face));
+    pM.GetObject()->SetMaterial(picker.Choice(ColorPicker::Face) ? &pickedFace : GetFaceMaterial());
     // The reference arrow is a fixed eye; suppress the shared blink track.
-    if (wavySelected) pM.SetMorphWeight(NukudeFace::Blink, 0.0f);
+    if (wavySelected || tongueSelected) {
+        pM.SetMorphWeight(NukudeFace::Blink, 0.0f);
+        // Keep these fixed expressions independent of microphone animation,
+        // including any speech weights left over from the previous face.
+        pM.SetMorphWeight(NukudeFace::vrc_v_ee, 0.0f);
+        pM.SetMorphWeight(NukudeFace::vrc_v_aa, 0.0f);
+        pM.SetMorphWeight(NukudeFace::vrc_v_dd, 0.0f);
+        pM.SetMorphWeight(NukudeFace::vrc_v_rr, 0.0f);
+        pM.SetMorphWeight(NukudeFace::vrc_v_ch, 0.0f);
+        pM.SetMorphWeight(NukudeFace::vrc_v_oh, 0.0f);
+        pM.SetMorphWeight(NukudeFace::vrc_v_ss, 0.0f);
+    }
     Games::Instance().UpdateBoop(Menu::UseBoopSensor() && IsBooped());
 
     bool showDVD = IsDVDVisible();
     UpdateDVD(showDVD);
-    if (showDVD) {
+    if (showDVD || stereoSelected) {
         pM.GetObject()->Disable();
         deltaDisplayBackground.GetObject()->Disable();
     } else {
@@ -99,8 +117,66 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio
         }
     }
 
+    if (tongueSelected) ShapeTongue();
+
     pM.GetObject()->GetTransform()->SetPosition(GetWiggleOffset());
     pM.GetObject()->UpdateTransform();
+}
+
+FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::ShapeTongue() {
+    ITriangleGroup* group = pM.GetObject()->GetTriangleGroup();
+    Vector3D* v = group->GetVertices();
+    // Work after neutral-face fitting: nose vertices and triangles stay untouched.
+    float minX = v[1].X, maxX = v[1].X, minY = v[1].Y, maxY = v[1].Y;
+    for (int i = 2; i <= 15; ++i) {
+        minX = min(minX, v[i].X); maxX = max(maxX, v[i].X);
+        minY = min(minY, v[i].Y); maxY = max(maxY, v[i].Y);
+    }
+    float cx = (minX+maxX)*0.5f, cy = (minY+maxY)*0.5f;
+    const float eye[8][2] = {{-18,15},{-14,19},{18,-15},{14,-19},
+        {-18,-15},{-14,-19},{18,15},{14,19}};
+    for (int i = 0; i < 8; ++i) v[i+1] = Vector3D(cx+eye[i][0], cy+eye[i][1], 250);
+
+    static const uint8_t mouth[18] = {16,17,18,19,20,21,29,30,31,32,33,34,35,36,37,38,39,40};
+    float left = v[16].X, right = left;
+    for (uint8_t i : mouth) { left = min(left,v[i].X); right = max(right,v[i].X); }
+    float width = right-left;
+    float tongueX = left+width*0.35f;
+    float lip = 26.0f, bottom = 4.0f;
+    // Six outer and six inner points form an open U, with a dark interior.
+    const float outline[12][2] = {{-17,0},{-15,-14},{-8,-22},{8,-22},{15,-14},{17,0},
+        {-11,0},{-9,-11},{-5,-16},{5,-16},{9,-11},{11,0}};
+    for (int i=0;i<12;++i) v[mouth[i]] = Vector3D(tongueX+outline[i][0], lip+outline[i][1],250);
+    // Thin smile line joins the tongue's upper edge.
+    v[mouth[12]] = Vector3D(left,lip+6,250);
+    v[mouth[13]] = Vector3D(right,lip-2,250);
+    v[mouth[14]] = Vector3D(right,lip-5,250);
+    v[mouth[15]] = Vector3D(left,lip+3,250);
+    // Short central tongue crease, separate from the surrounding outline.
+    v[9] = Vector3D(tongueX-2,lip-5,250);
+    v[10] = Vector3D(tongueX+1,lip-5,250);
+    v[11] = Vector3D(tongueX+3,bottom+9,250);
+    v[12] = Vector3D(tongueX,bottom+9,250);
+    Triangle3D* triangles = group->GetTriangles();
+    int slot = 0;
+    auto triangle = [&](int a,int b,int c) {
+        triangles[slot].p1=&v[a]; triangles[slot].p2=&v[b]; triangles[slot].p3=&v[c]; ++slot;
+    };
+    // Retain exactly the original nose triangles before replacing the other parts.
+    const IndexGroup* original = group->GetIndexGroup();
+    for (int t=0;t<group->GetTriangleCount();++t) {
+        const auto& ix=original[t];
+        auto nose=[](unsigned int i) { return i==0 || (i>=22 && i<=28); };
+        if (nose(ix.A) && nose(ix.B) && nose(ix.C)) triangle(ix.A,ix.B,ix.C);
+    }
+    triangle(1,2,3); triangle(1,3,4); triangle(5,6,7); triangle(5,7,8);
+    for (int i=0;i<5;++i) {
+        triangle(mouth[i],mouth[i+1],mouth[i+6]);
+        triangle(mouth[i+1],mouth[i+7],mouth[i+6]);
+    }
+    triangle(mouth[12],mouth[13],mouth[14]); triangle(mouth[12],mouth[14],mouth[15]);
+    triangle(9,10,11); triangle(9,11,12);
+    while (slot<group->GetTriangleCount()) triangle(53,53,53);
 }
 
 FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::ApplyMatrix() {
@@ -120,7 +196,8 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::ApplyMatrix() {
         uint32_t glyph = seed ^ ((tick / 4 + y / 4) * 2654435761u);
         bool ink = (x % 4 != 3) && (y % 4 != 3) && ((glyph >> ((y%4)*3+x%4)) & 1u);
         int rain = age < 14 && ink ? (14-age)*15 : 0;
-        if (face) *pixel = RGBColor(rain > 180 ? 90 : 0, 65 + rain*190/210, rain > 180 ? 110 : 8);
+        // Keep the face fully lit; rain adds pale highlights instead of shading it.
+        if (face) *pixel = RGBColor(rain/2, 255, rain/2);
         else *pixel = RGBColor(0, rain/4, 0);
     }
 }

@@ -47,9 +47,28 @@ Enable BOOP in the firmware settings for sensor actions. Release between Dino
 jumps. F2 remains available during text entry. Mouse inputs are confined to the
 simulator window; it does not capture system-wide keyboard or mouse events.
 
+Slots picks a winning interval of 3–5 spins at random, then picks a new
+interval after each win. Extra inputs while the reels spin are ignored.
+
+Open **COLORS** from the activity picker to choose independent antenna body,
+antenna end, and face colors. Enter, Down, or Space cycles the target;
+Left/Right changes its color, and Up returns. AUTO restores the existing
+color behavior for that target. Choices are saved with the other settings.
+
+**STEREO**, after TONGUE in the face picker, shows a twelve-band segmented
+equalizer with thin peak-hold bars, like a classic car stereo. Enable MIC;
+F3 supplies synthetic audio in the simulator. Peaks hold briefly, then fall
+back toward the live levels. This face ignores boop and Matrix effects.
+
 The face picker includes **WAVY** after AUDIO3: a reference-inspired narrow
 slanted eye and wavy mouth. Its editable morph is **Wavy** in `NukudeFlat.h`.
 This face is also included in the Teensy HUB75 build (Morse shortcut: W).
+
+**TONGUE**, after WAVY, is inspired by the X-eye tongue reference: a green X
+eye, thin smile, and outlined tongue with a central crease. It retains the base
+nose and a fixed X eye, and supports the Matrix toggle (Morse shortcut: T).
+Its eye and mouth are built in panel space by `ShapeTongue()` in
+`lib/ProtoTracer/Examples/Templates/ProtogenHUB75Update.cpp`.
 
 Press **M** on a face to toggle animated Matrix green rain. It applies to all
 face selections, leaving activities and settings readable. The toggle lasts

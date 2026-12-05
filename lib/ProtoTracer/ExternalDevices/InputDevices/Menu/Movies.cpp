@@ -13,6 +13,7 @@ namespace {
 
 const char* Movies::Name(uint8_t selection) {
     selection%=Count;
+    if (selection == Dino) return "DINO";
     return selection == 0 ? "DVD" : MoviesData::clips[selection-1].name;
 }
 
@@ -24,7 +25,7 @@ void Movies::Start(uint8_t selection) {
 }
 
 void Movies::Update() {
-    if (!selected) return;
+    if (!selected || selected == Dino) return;
     const auto& clip = MoviesData::clips[selected-1];
     uint16_t frame = ((millis()-started) / 42u) % clip.frames;
     if (frame == previousFrame) return;
@@ -44,7 +45,7 @@ void Movies::Update() {
 }
 
 RGBColor Movies::Pixel(int x, int y) {
-    if (!selected || x < 0 || x >= 51 || y < 0 || y >= 32) return RGBColor(0,0,0);
+    if (!selected || selected == Dino || x < 0 || x >= 51 || y < 0 || y >= 32) return RGBColor(0,0,0);
     const uint8_t* color = MoviesData::clips[selected-1].palette + framePixels[y*51+x]*3;
     return RGBColor(color[0], color[1], color[2]);
 }

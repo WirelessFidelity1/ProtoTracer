@@ -8,6 +8,7 @@
 #include "TextScroller.h"
 #include "ArcadeGames.h"
 #include "MergeSort.h"
+#include "ColorPicker.h"
 #include "../../../Utils/RGBColor.h"
 
 // Games use a logical 64x32 canvas fitted into the uncovered panel area.
@@ -15,7 +16,8 @@
 class Games {
     static constexpr int VisibleWidth = 51; // 13 of 64 columns (~20%) stay black.
 
-    enum Screen { Faces, Selection, Slots, Pong, MovieSelection, MoviePlayback, ScrollingText, Tetris, Flappy, Dino, Merge };
+    enum Screen { Faces, Selection, Slots, Pong, MovieSelection, MoviePlayback, ScrollingText, Tetris, Flappy, Dino, Merge, Colors };
+    uint8_t selectedColorTarget=0;
     TextScroller textScroller;
     ArcadeGames arcade;
     MergeSort mergeSort;
@@ -109,7 +111,8 @@ class Games {
     Screen screen = Faces;
     RGBColor pixels[64 * 32];
     float pos[3] = {0, 3, 6};
-    float speed[3] = {};
+    float spinStart[3] = {}, spinTravel[3] = {};
+    uint8_t spinsUntilWin=0;
     float stop[3] = {};
     bool stopped[3] = {true, true, true};
     bool spinning = false, win = false;
@@ -202,7 +205,7 @@ class Games {
 
     void Text(const char* text, int x, int y, int scale, RGBColor c) {
         // Five-bit rows of the original block font, plus menu glyphs.
-        static const char letters[] = "WINLOSEGAM PCTURHDVBFXY2K31J";
+        static const char letters[] = "WINLOSEGAM PCTURHDVBFXY2K31J<>";
         static const uint8_t glyphs[][7] = {
             {17,17,21,21,21,27,17},{31,4,4,4,4,4,31},{17,25,25,21,19,19,17},
             {16,16,16,16,16,16,31},{14,17,17,17,17,17,14},{15,16,16,14,1,1,30},
@@ -213,7 +216,8 @@ class Games {
             {30,17,17,17,17,17,30},{17,17,17,17,17,10,4},{30,17,17,30,17,17,30},
             {31,16,16,30,16,16,16},{17,17,10,4,10,17,17},{17,17,10,4,4,4,4},
             {14,17,1,2,4,8,31},{17,18,20,24,20,18,17},{30,1,1,14,1,1,30},{4,12,4,4,4,4,14},
-            {7,2,2,2,18,18,12}
+            {7,2,2,2,18,18,12},
+            {1,2,4,8,4,2,1},{16,8,4,2,4,8,16}
         };
         for (; *text; ++text, x += 6*scale) {
             const char* found = strchr(letters, *text);
@@ -249,14 +253,33 @@ class Games {
 
     void Spin() {
         if (spinning) return;
+        if (!spinsUntilWin) spinsUntilWin=random(3,6);
+        bool winningSpin=--spinsUntilWin==0;
+        int symbols[3]={int(random(4)),int(random(4)),int(random(4))};
+        if (winningSpin) symbols[1]=symbols[2]=symbols[0];
+        else if (symbols[0]==symbols[1] && symbols[1]==symbols[2])
+            symbols[2]=(symbols[2]+random(1,4))%4;
         spinning = true; elapsed = 0; banner = 0;
         for (int i=0; i<3; ++i) {
-            speed[i] = random(12000,16001)/1000.0f+i;
+            // Choose one of the three occurrences, then ease onto that symbol.
+            int occurrence=random(3), destination=0;
+            for (int index=0;index<12;++index)
+                if (Symbol(i,index)==symbols[i] && occurrence--==0) { destination=index; break; }
+            spinStart[i]=pos[i];
+            spinTravel[i]=36+fmodf(destination-pos[i]+12,12);
             stop[i] = 2.5f+i*0.75f+random(50,161)/1000.0f;
             stopped[i] = false;
         }
     }
 public:
+#ifdef PROTOTRACER_SIMULATOR
+    bool SlotsSpinning() const { return spinning; }
+    bool SlotsWon() const { return win; }
+    bool SlotsMatch() const {
+        return Symbol(0,lroundf(pos[0]))==Symbol(1,lroundf(pos[1]))
+            && Symbol(1,lroundf(pos[1]))==Symbol(2,lroundf(pos[2]));
+    }
+#endif
     void UpdateBoop(bool booped) {
         bool pressed = booped && !previousBoop;
         previousBoop = booped;
@@ -270,6 +293,10 @@ public:
     RGBColor PreviewPixel(int x, int y) const {
         if (!bsod && screen == ScrollingText) return textScroller.Pixel(x,y,true);
         RGBColor color = Pixel(x, y);
+        // The OLED treats any nonblack color as white. Drop the menu's dim
+        // backdrop and highlight fill while retaining colored text and markers.
+        if (!bsod && (screen == Selection || screen == MovieSelection || screen == Colors)
+            && color.R < 48 && color.G < 48 && color.B < 48) return black;
         // Keep the white joke text legible on the monochrome preview.
         if (bsod && color.R < 128) return black;
         return color;
@@ -288,7 +315,7 @@ public:
         // Translate the same game to the front of either physical panel.
         int localX = x - (rearOnLeft ? 64-VisibleWidth : 0);
         if (localX < 0 || localX >= VisibleWidth) return black;
-        if (!bsod && screen == MoviePlayback && selectedMovie != 0) return Movies::Pixel(localX, y);
+        if (!bsod && screen == MoviePlayback && selectedMovie != 0 && selectedMovie != Movies::Dino) return Movies::Pixel(localX, y);
         return pixels[y*64+localX];
     }
     FLASHMEM __attribute__((noinline)) void Update() {
@@ -335,7 +362,7 @@ public:
             if (screen == ScrollingText) ButtonHandler::SetTextInputActive(false);
             if (screen == Faces) randomSeed(micros());
             screen = screen == Faces ? Selection : screen == MoviePlayback ? MovieSelection
-                : (screen == Slots || screen == Pong || screen == MovieSelection || screen == ScrollingText || screen == Tetris || screen == Flappy || screen == Dino || screen == Merge) ? Selection : Faces;
+                : (screen == Slots || screen == Pong || screen == MovieSelection || screen == ScrollingText || screen == Tetris || screen == Flappy || screen == Dino || screen == Merge || screen == Colors) ? Selection : Faces;
             ButtonHandler::SetGamesInputActive(Active());
         }
         if (!Active()) return;
@@ -343,19 +370,44 @@ public:
         bool left = ButtonHandler::GetLeftPressed();
         int direction = int(right) - int(left);
         bool enter = ButtonHandler::GetOKPressed();
-        if (screen == Selection && direction && !up) selectedGame = (selectedGame + 8 + direction) % 8;
+        if (screen == Selection && direction && !up) selectedGame = (selectedGame + 9 + direction) % 9;
+        if (screen == Colors) {
+            if (!up && (enter || down || space)) selectedColorTarget=(selectedColorTarget+1)%3;
+            if (!up && direction) ColorPicker::Instance().Change(selectedColorTarget,direction);
+            Rect(0,0,64,32,black);
+            static const char* targets[]={"ANT","END","FACE"};
+            for (uint8_t row=0;row<3;++row) {
+                bool selected=row==selectedColorTarget;
+                if (selected) Text(">",0,row*8,1,white);
+                Text(targets[row],7,row*8,1,selected ? white : gold);
+                RGBColor swatch=ColorPicker::Instance().Color(row);
+                if (!ColorPicker::Instance().Choice(row) || ColorPicker::Instance().Choice(row)==10) swatch=white;
+                Text(ColorPicker::Instance().Name(row),34,row*8,1,swatch);
+            }
+            Text("< COLOR >",5,25,1,white);
+            return;
+        }
         if (direction && !up && (screen == MovieSelection || screen == MoviePlayback)) {
             selectedMovie = (selectedMovie + Movies::Count + direction) % Movies::Count;
             Movies::Start(selectedMovie);
+            if (selectedMovie == Movies::Dino) arcade.ResetDino();
         }
         if (screen == MovieSelection && (enter || space) && !up) {
             screen = MoviePlayback;
             Movies::Start(selectedMovie);
+            if (selectedMovie == Movies::Dino) arcade.ResetDino();
         }
-        if (screen == MoviePlayback) { Movies::Update(); return; }
+        if (screen == MoviePlayback) {
+            if (selectedMovie == Movies::Dino) {
+                arcade.UpdateDino(dt,false,true);
+                for (int y=0;y<32;++y) for (int x=0;x<VisibleWidth;++x)
+                    pixels[y*64+x]=arcade.Pixel(x,y);
+            } else Movies::Update();
+            return;
+        }
         if ((space || (enter && screen == Selection)) && !up) {
             if (screen == Selection) {
-                static const Screen activities[] = {Slots,Pong,MovieSelection,ScrollingText,Tetris,Flappy,Dino,Merge};
+                static const Screen activities[] = {Slots,Pong,MovieSelection,ScrollingText,Tetris,Flappy,Dino,Merge,Colors};
                 screen = activities[selectedGame];
                 if (screen == Pong) ResetPong();
                 if (screen == ScrollingText) textScroller.Begin();
@@ -371,14 +423,14 @@ public:
         if (screen == ScrollingText) { textScroller.Update(); return; }
         Rect(0,0,64,32,black);
         if (screen == Selection) {
-            static const char* names[] = {"SLOTS","PONG","MOVIES","TEXT","TETRIS","FLAPPY","DINO","MERGE"};
+            static const char* names[] = {"SLOTS","PONG","MOVIES","TEXT","TETRIS","FLAPPY","DINO","MERGE","COLORS"};
             MenuBackdrop(now);
             MenuHighlight((selectedGame%4)*8,now);
             uint8_t first=selectedGame/4*4;
-            for (uint8_t row=0;row<4 && first+row<8;++row)
+            for (uint8_t row=0;row<4 && first+row<9;++row)
                 Text(names[first+row],11,row*8,1,selectedGame==first+row ? white : MenuColor(int(now/30)+row*110,125));
-            for (int page=0;page<2;++page)
-                Rect(60,8+page*10,2,6,MenuColor(int(now/12)+page*150,first/4==page ? 240 : 35));
+            for (int page=0;page<3;++page)
+                Rect(60,3+page*10,2,6,MenuColor(int(now/12)+page*150,first/4==page ? 240 : 35));
             return;
         }
         if (screen == MovieSelection) {
@@ -436,12 +488,10 @@ public:
         if (spinning) {
             elapsed += dt;
             for (int i=0; i<3; ++i) if (!stopped[i]) {
-                pos[i] += speed[i]*dt;
-                if (elapsed >= stop[i]) {
-                    speed[i] = fmaxf(1.1f,speed[i]-20*dt);
-                    if (speed[i] <= 1.15f) { pos[i] = roundf(pos[i]); speed[i]=0; stopped[i]=true; }
-                }
-                pos[i] = fmodf(pos[i],12.0f);
+                float progress=fminf(1,elapsed/stop[i]);
+                float remaining=1-progress;
+                pos[i]=fmodf(spinStart[i]+spinTravel[i]*(1-remaining*remaining*remaining),12.0f);
+                if (progress>=1) { pos[i]=fmodf(roundf(pos[i]),12.0f); stopped[i]=true; }
             }
             if (stopped[0] && stopped[1] && stopped[2]) {
                 spinning=false; banner=2;

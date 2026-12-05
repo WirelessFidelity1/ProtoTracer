@@ -1,5 +1,6 @@
 #include "ProtogenProjectTemplate.h"
 #include <Adafruit_NeoPixel.h>
+#include "../../ExternalDevices/InputDevices/Menu/ColorPicker.h"
 
 #define ANTENNA1_PIN 21
 // #define ANTENNA2_PIN 21
@@ -103,6 +104,11 @@ void ProtogenProject::UpdateAntenna() {
     uint8_t brightness = uint16_t(min(uint8_t(9), Menu::GetAccentBrightness())) * 255 / 9;
     uint8_t selection = Menu::GetAccentColor();
     bool changed = brightness != lastAntennaBrightness || selection != lastAntennaColor;
+    auto& picker=ColorPicker::Instance();
+    static uint8_t lastBody=255,lastEnd=255;
+    changed |= lastBody!=picker.Choice(ColorPicker::Antenna) || lastEnd!=picker.Choice(ColorPicker::End);
+    lastBody=picker.Choice(ColorPicker::Antenna);
+    lastEnd=picker.Choice(ColorPicker::End);
 #if defined(PROJECT_PROTOGEN_HUB75)
     // Solid colors idle after their transition; only the final mode animates.
     if (!changed && !fadeRunning && selection != 9) return;
@@ -153,6 +159,8 @@ void ProtogenProject::UpdateAntenna() {
         }
         // The red tip follows ANT brightness, including off at ANT 0.
         if (i == ANTENNA_LED_COUNT-1) target = RGBColor(255,0,0);
+        uint8_t targetId=i==ANTENNA_LED_COUNT-1 ? ColorPicker::End : ColorPicker::Antenna;
+        if (picker.Choice(targetId)) target=picker.Color(targetId);
         float channels[3] = {target.R*brightness/255.0f,
             target.G*brightness/255.0f,target.B*brightness/255.0f};
         for (uint8_t channel=0; channel<3; ++channel)

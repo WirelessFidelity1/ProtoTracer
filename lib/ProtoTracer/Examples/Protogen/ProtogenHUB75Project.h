@@ -9,6 +9,7 @@
 #include "../../ExternalDevices/InputDevices/Menu/Games.h"
 #include "../../Assets/Models/OBJ/DVD.h"
 #include "../../Renderer/Utils/Triangle2D.h"
+#include "../../Scene/Materials/Animated/StereoEqualizer.h"
 
 class ProtogenHUB75Project : public ProtogenProject {
 private:
@@ -18,6 +19,10 @@ private:
     DeltaDisplayBackground deltaDisplayBackground;
     DVD dvd;
     bool wavySelected = false;
+    bool tongueSelected = false;
+    bool stereoSelected = false;
+    StereoEqualizer stereo;
+    void ShapeTongue();
     bool matrixEnabled = false;
     void ApplyMatrix();
     SimpleMaterial dvdMaterial = SimpleMaterial(RGBColor(30, 220, 255));
@@ -90,7 +95,7 @@ private:
         }
     }
     
-	const __FlashStringHelper* faceArray[10] = {F("DEFAULT"), F("ANGRY"), F("DOUBT"), F("FROWN"), F("LOOKUP"), F("SAD"), F("AUDIO1"), F("AUDIO2"), F("AUDIO3"), F("WAVY")};
+	const __FlashStringHelper* faceArray[12] = {F("DEFAULT"), F("ANGRY"), F("DOUBT"), F("FROWN"), F("LOOKUP"), F("SAD"), F("AUDIO1"), F("AUDIO2"), F("AUDIO3"), F("WAVY"), F("TONGUE"), F("STEREO")};
 
     void LinkControlParameters() override {//Called from parent
         AddParameter(NukudeFace::Anger, pM.GetMorphWeightReference(NukudeFace::Anger), 15);
@@ -116,6 +121,11 @@ private:
     }
 
     void Default(){}
+
+    void Tongue(){
+        tongueSelected = true;
+        AddMaterialFrame(Color::CGREEN);
+    }
 
     void Wavy(){
         wavySelected = true;
@@ -172,8 +182,29 @@ private:
 public:
     bool MatrixEnabled() const { return matrixEnabled; }
 #ifdef PROTOTRACER_SIMULATOR
+    bool MouthIsStill() {
+        const NukudeFace::Morphs shapes[] = {NukudeFace::vrc_v_ee, NukudeFace::vrc_v_aa,
+            NukudeFace::vrc_v_dd, NukudeFace::vrc_v_rr, NukudeFace::vrc_v_ch,
+            NukudeFace::vrc_v_oh, NukudeFace::vrc_v_ss};
+        for (auto shape : shapes)
+            if (*pM.GetMorphWeightReference(shape) != 0.0f) return false;
+        return true;
+    }
     bool WavyEyeIsOpen() {
         return wavySelected && *pM.GetMorphWeightReference(NukudeFace::Blink) == 0.0f;
+    }
+    bool TongueEyeIsOpen() {
+        return tongueSelected && *pM.GetMorphWeightReference(NukudeFace::Blink) == 0.0f;
+    }
+    bool BaseTopologyRestored() {
+        ITriangleGroup* group = pM.GetObject()->GetTriangleGroup();
+        const IndexGroup* indexes = group->GetIndexGroup();
+        Vector3D* vertices = group->GetVertices();
+        for (int i=0;i<group->GetTriangleCount();++i) {
+            Triangle3D& t=group->GetTriangles()[i];
+            if (t.p1!=&vertices[indexes[i].A] || t.p2!=&vertices[indexes[i].B] || t.p3!=&vertices[indexes[i].C]) return false;
+        }
+        return true;
     }
 #endif
     bool IsDVDVisible() {
@@ -209,6 +240,18 @@ public:
             renderTime = (micros() - start) / 1000000.0f;
             return;
         }
+        if (stereoSelected && !Games::Instance().Active() && Menu::GetPosition().Y >= 96.0f) {
+            for (uint8_t c=0;c<3;++c) {
+                IPixelGroup* pixels=cameras.GetCameras()[c]->GetPixelGroup();
+                for (uint16_t i=0;i<pixels->GetPixelCount();++i) *pixels->GetColor(i)=RGBColor(0,0,0);
+            }
+            IPixelGroup* pixels=cameras.GetMainPixelGroup();
+            for (int y=0;y<32;++y) for (int x=0;x<64;++x)
+                *pixels->GetColor((31-y)*64+x)=stereo.Pixel(x,y);
+            UpdatePreview();
+            renderTime=(micros()-start)/1000000.0f;
+            return;
+        }
         // The menu slides down from above the camera. Render its visible portion
         // with reflected text sampling, while leaving face geometry untouched.
         if (!Games::Instance().Active() && Menu::GetPosition().Y < 96.0f) {
@@ -226,7 +269,7 @@ public:
         renderTime = (micros() - start) / 1000000.0f;
     }
 
-    ProtogenHUB75Project() : ProtogenProject(&cameras, &controller, 3, Vector2D(), Vector2D(192.0f, 94.0f), 22, 34, 10){
+    ProtogenHUB75Project() : ProtogenProject(&cameras, &controller, 3, Vector2D(), Vector2D(192.0f, 94.0f), 22, 34, 12){
         hud.UseExternalPreview();
         scene.AddObject(pM.GetObject());
         scene.AddObject(deltaDisplayBackground.GetObject());
@@ -252,7 +295,7 @@ public:
     void Update(float ratio) override;
 
     void SelectFace(uint8_t code) {
-        if (IsBooped() && code != 6) {
+        if (IsBooped() && code != 6 && code != 9 && code != 10 && code != 11) {
             Surprised();
             return;
         }
@@ -268,12 +311,14 @@ public:
             case 7: OscilloscopeFace();             break;
             case 8: SpectrumAnalyzerFace();        break;
             case 9: Wavy();                        break;
+            case 10: Tongue();                      break;
+            case 11: stereoSelected=true;           break;
             default: Default();                    break;
         }
     }
 
     void SelectFaceFromMorse(uint8_t code) {
-        if (IsBooped() && code != 24) {
+        if (IsBooped() && code != 24 && code != 23 && code != 20 && code != 5) {
             Surprised();
             return;
         }
@@ -290,6 +335,8 @@ public:
             case 25: OscilloscopeFace();            break; // [Y] Oscilloscope
             case 26: SpectrumAnalyzerFace();        break; // [Z] Spectrum
             case 23: Wavy();                        break; // [W] Wavy
+            case 20: Tongue();                      break; // [T] Tongue
+            case 5: stereoSelected=true;            break; // [E] Equalizer
             default: Default();     break; // [H] Happy
         }
     }
