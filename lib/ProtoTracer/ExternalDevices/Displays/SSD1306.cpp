@@ -1,9 +1,13 @@
 #include "SSD1306.h"
+#include "../InputDevices/Menu/SaabStartup.h"
+
+DMAMEM uint8_t SaabStartup::pixels[51*32];
 
 #ifdef SH1106
 Adafruit_SH1106 HeadsUpDisplay::display(OLED_RESET);
 #else
-Adafruit_SSD1306 HeadsUpDisplay::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+// A 1024-byte frame takes about 10ms at 1MHz; 400kHz cannot carry 60fps.
+Adafruit_SSD1306 HeadsUpDisplay::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET, 1000000UL);
 #endif
 
 uint8_t HeadsUpDisplay::faceBitmap[];
@@ -299,13 +303,38 @@ void HeadsUpDisplay::SetFaceMax(Vector2D faceMax) {
     this->faceMax = faceMax;
 }
 
+void HeadsUpDisplay::ApplyMirror() {
+    if (!didBegin) return;
+    // Reverse the vertical COM scan; leave horizontal segment order unchanged.
+#ifdef SH1106
+    display.SH1106_command(mirrored ? 0xC0 : 0xC8);
+#else
+    display.ssd1306_command(mirrored ? 0xC0 : 0xC8);
+#endif
+}
+
+void HeadsUpDisplay::ToggleMirror() {
+    mirrored=!mirrored;
+#if defined(ARDUINO_ARCH_ESP32)
+    EEPROM.write(67,mirrored ? 1 : 0);
+    EEPROM.commit();
+#else
+    EEPROM.update(67,mirrored ? 1 : 0);
+#endif
+    ApplyMirror();
+    if (didBegin) display.display();
+}
+
 void HeadsUpDisplay::Initialize() {
+    mirrored=EEPROM.read(67)==1;
     ResetDisplayBuffer();
 
     Wire.setClock(100000);//for longer range transmissions
     Wire.begin();
     
-    #ifdef WS35
+    #if defined(ARDUINO_ARCH_ESP32)
+    // Pin assignments were set by setup() before initializing this device.
+#elif defined(WS35)
     Wire.setSDA(19);
     Wire.setSCL(18);
     #else
@@ -334,6 +363,7 @@ void HeadsUpDisplay::Initialize() {
         // Clear the buffer and display
         display.clearDisplay();
         display.invertDisplay(true);
+        ApplyMirror();
         display.display();
     }
     else {
@@ -350,10 +380,22 @@ void HeadsUpDisplay::ResetI2CBus() {
     Wire.begin(); // Enable the I2C hardware
 }
 
-void HeadsUpDisplay::Update() {
+FLASHMEM __attribute__((noinline)) void HeadsUpDisplay::Update() {
     if (externalPreview && !previewReady) return;
-    if (timeStep.IsReady() && didBegin){
-        if (splashFinished){// Draw the bitmap to the display at the specified top-left coordinate
+    bool startup=SaabStartup::Instance().Active();
+    bool ready=startup ? startupFrame!=SaabStartup::Instance().FrameNumber() : timeStep.IsReady();
+    if (ready && didBegin){
+        startupFrame=startup ? SaabStartup::Instance().FrameNumber() : 0xffffffffu;
+        if (SaabStartup::Instance().Active()) {
+            // Full OLED, enlarged 2x; the saved vertical mirror applies here too.
+            display.clearDisplay();
+            display.fillRect(0,0,128,64,1);
+            for (int y=0;y<32;++y) for (int x=0;x<51;++x) {
+                RGBColor color=SaabStartup::Instance().Pixel(x,y);
+                if (color.G>uint8_t(((x&3)+4*(y&3))*16)) display.fillRect(13+x*2,y*2,2,2,0);
+            }
+        }
+        else if (splashFinished){// Draw the bitmap to the display at the specified top-left coordinate
             UpdateFaceInformation();
         }
         else if (startMillis + splashTime > millis()){
@@ -462,8 +504,9 @@ void HeadsUpDisplay::UpdateFaceInformation() {
     CheckInvertPrintText(34, 45, 4, percentArray[Menu::GetMicLevel()]);
 
     // ROW 4
-    CheckInvertPrintText(3, 60, 12, percentArray[Menu::GetFanExt()]);
-    CheckInvertPrintText(34, 60, 11, percentArray[Menu::GetFanSpeed()]);
+    const __FlashStringHelper* fanPercent[]={F("OFF"),F("11%"),F("22%"),F("33%"),F("44%"),F("50%"),F("66%"),F("77%"),F("88%"),F("100%")};
+    CheckInvertPrintText(3, 60, 12, fanPercent[Menu::GetFanExt()]);
+    CheckInvertPrintText(34, 60, 11, fanPercent[Menu::GetFanSpeed()]);
 
     // Reserve the full bottom-right 64x32 area for an unscaled preview.
     // Clear the old template border before drawing; every source pixel remains visible.

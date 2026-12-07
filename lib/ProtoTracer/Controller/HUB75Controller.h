@@ -13,7 +13,11 @@
 
 #include <stdint.h> // Include for fixed-width integer types.
 #include "Controller.h" // Include for base controller functionality.
+#if defined(ARDUINO_ARCH_ESP32)
+#include <PanelDriver.h>
+#else
 #include "SmartMatrixHUB75.h" // Include for HUB75-specific matrix utilities.
+#endif
 #include "../Camera/CameraManager/CameraManager.h" // Include for camera management.
 #include "../Camera/Pixels/PixelGroup.h" // Include for pixel group management.
 

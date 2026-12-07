@@ -2,7 +2,11 @@
 #include <Adafruit_NeoPixel.h>
 #include "../../ExternalDevices/InputDevices/Menu/ColorPicker.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+#define ANTENNA1_PIN Board::Antenna
+#else
 #define ANTENNA1_PIN 21
+#endif
 // #define ANTENNA2_PIN 21
 #define ANTENNA_LED_COUNT 5
 
@@ -178,13 +182,17 @@ void ProtogenProject::UpdateAntenna() {
     if (now-fadeStarted >= 550) fadeRunning = false;
 }
 
+void ProtogenProject::UpdateFans() {
+    fanController.SetPWM(Menu::GetFanSpeed()==5 ? 128 : uint16_t(Menu::GetFanSpeed())*255/9);
+    fanControllerExt.SetPWM(Menu::GetFanExt()==5 ? 128 : uint16_t(Menu::GetFanExt())*255/9);
+}
+
 void ProtogenProject::UpdateFace(float ratio) {
     while(!frameLimiter.IsReady()) delay(1);
 
     Menu::Update(ratio);
 
-    fanController.SetPWM(Menu::GetFanSpeed() * 25);
-    fanControllerExt.SetPWM(Menu::GetFanExt() * 25);
+    UpdateFans();
 
     UpdateAntenna();
 

@@ -1,6 +1,6 @@
 # ProtoTracer: 3D Rendering and Animation Engine
 
-ProtoTracer is a real-time 3D rendering and animation engine designed for microcontrollers. While it has broad applicability, this is a project made for free and it will be down to you to customize support for other hardware other than the examples provided. Support for other microcontrollers may be possible through custom implementations, but users should be prepared to develop their own adaptations if working with platforms other than the Teensy 4/4.1.
+ProtoTracer is a real-time 3D rendering and animation engine for microcontroller pixel matrices. This checkout includes the original Teensy 4.0/4.1 targets and an ESP32-S3-DevKitC-1-N8R8 HUB75 port. See [ESP32-S3 setup](esp32/README.md) for wiring, build instructions and serial controls.
 
 [![Build and Release Firmware HEX Files](https://github.com/coelacant1/ProtoTracer/actions/workflows/build_firmware_and_release.yml/badge.svg)](https://github.com/coelacant1/ProtoTracer/actions/workflows/build_firmware_and_release.yml)
 [![Generate Documentation](https://github.com/coelacant1/ProtoTracer/actions/workflows/documentation.yml/badge.svg)](https://github.com/coelacant1/ProtoTracer/actions/workflows/documentation.yml)
@@ -29,13 +29,17 @@ This project is complex and requires prior experience with microcontroller proje
 # Frequently Asked Questions
 
 ## Can this project work on other microcontrollers?
-- **Yes, but only the Teensy 4.0 and 4.1 are officially supported.** Users can develop custom implementations for other microcontrollers, but this requires in-depth technical expertise.
+- Teensy 4.0/4.1 targets remain available. This checkout also supports the ESP32-S3 N8R8 HUB75 configuration described below; other hardware requires a custom controller.
 
 ## Will this project work on a Raspberry Pi?
 - **No**, ProtoTracer is not designed to run on a Raspberry Pi, but could be ported.
 
 ## Will this project work on an ESP32?
-- **No**, ProtoTracer is not compatible with the ESP32, but could be ported.
+- This checkout supports the **ESP32-S3-DevKitC-1-N8R8** with two chained 64x32 HUB75 panels.
+  See [ESP32-S3 setup and pinout](esp32/README.md). The default PlatformIO target is
+  `esp32s3hub75`. Other ESP32 models and WS35 are not covered by this port.
+- Run [the Windows simulator](simulator/README.md) with `simulator/Run Simulator.cmd`.
+  It shares the faces, menus, games and DVD animation with firmware. DVD is the only movie.
 
 ## Will this project work on an Arduino Nano/Uno/Mega?
 - **No**, ProtoTracer cannot practically run on these platforms due to hardware limitations.

@@ -2,13 +2,31 @@
 #include <Arduino.h>
 #if defined(PROJECT_PROTOGEN_HUB75)
 #include "../Protogen/ProtogenHUB75Project.h"
+#include "../../ExternalDevices/InputDevices/Menu/SaabStartup.h"
 
 FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio) {
-    if (ButtonHandler::GetMPressed() && !Games::Instance().Active()) matrixEnabled = !matrixEnabled;
+    if (ButtonHandler::GetSPressed()) SaabStartup::Instance().Start();
+    if (ButtonHandler::GetMPressed()) ToggleOLEDMirror();
+    bool defrostKey=ButtonHandler::GetDPressed();
+    bool defrostMouse=ButtonHandler::GetRightTriplePressed();
+    if (defrostKey || defrostMouse) {
+        Menu::ToggleFans();
+        FanIndicator::Instance().Start(Menu::GetDefogMode());
+    }
+    UpdateFans();
+
+    if (ButtonHandler::GetRPressed() && !Games::Instance().Active()) matrixEnabled = !matrixEnabled;
     uint8_t mode = Menu::GetFaceState();//change by button press
 
     controller.SetBrightness(Menu::GetBrightness());
     controller.SetAccentBrightness(Menu::GetAccentBrightness());
+
+    if (SaabStartup::Instance().Active()) {
+        SaabStartup::Instance().Update();
+        UpdateBoopSensor();
+        UpdateAntenna();
+        return;
+    }
 
     if (Games::Instance().FastCanvasActive()) {
         Menu::Update(ratio);
@@ -30,7 +48,6 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio
     pM.Reset();
     wavySelected = false;
     tongueSelected = false;
-    stereoSelected = false;
 
 #ifdef MORSEBUTTON
     SelectFaceFromMorse(mode);
@@ -39,7 +56,6 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio
 #endif
 
     UpdateFace(ratio);
-    stereo.Update(MicrophoneFourier::GetFourierFiltered(),stereoSelected && Menu::UseMicrophone());
     static SimpleMaterial pickedFace(RGBColor(255,255,255));
     auto& picker=ColorPicker::Instance();
     pickedFace.SetRGB(picker.Color(ColorPicker::Face));
@@ -61,7 +77,7 @@ FLASHMEM __attribute__((noinline)) void ProtogenHUB75Project::Update(float ratio
 
     bool showDVD = IsDVDVisible();
     UpdateDVD(showDVD);
-    if (showDVD || stereoSelected) {
+    if (showDVD) {
         pM.GetObject()->Disable();
         deltaDisplayBackground.GetObject()->Disable();
     } else {

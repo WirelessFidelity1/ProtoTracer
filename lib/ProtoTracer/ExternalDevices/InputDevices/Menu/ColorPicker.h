@@ -18,7 +18,12 @@ public:
     uint8_t Choice(uint8_t target) const { return choices[target]; }
     void Change(uint8_t target,int direction) {
         choices[target]=(choices[target]+Count+direction)%Count;
+#if defined(ARDUINO_ARCH_ESP32)
+        EEPROM.write(64+target,choices[target]);
+        EEPROM.commit();
+#else
         EEPROM.update(64+target,choices[target]);
+#endif
     }
     const char* Name(uint8_t target) const {
         static const char* names[]={"AUTO","RED","ORNG","YELLO","GREEN","CYAN","BLUE","PURPL","PINK","WHITE","OFF"};

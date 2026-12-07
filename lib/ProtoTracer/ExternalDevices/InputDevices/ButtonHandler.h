@@ -34,6 +34,13 @@ private:
     static bool bHeld;
     static volatile bool mPressed;
     static bool mHeld;
+    static volatile bool dPressed;
+    static bool dHeld;
+    static volatile bool rPressed;
+    static bool rHeld;
+    static bool rightTriplePressed;
+    static volatile bool sPressed;
+    static bool sHeld;
     static volatile bool okPressed;
     static volatile bool upPressed;
     static volatile bool spacePressed;
@@ -94,6 +101,10 @@ public:
     static bool GetLeftPressed();
     static bool GetBPressed();
     static bool GetMPressed();
+    static bool GetDPressed();
+    static bool GetRPressed();
+    static bool GetRightTriplePressed();
+    static bool GetSPressed();
     static void SetTextInputActive(bool active);
     static int ReadTextKey();
 

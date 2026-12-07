@@ -22,27 +22,89 @@
         "url": "https://github.com/coelacant1/ProtoTracer.git"
     },
     "license": "GNUGPL3",
-    "frameworks": ["arduino"],
+    "frameworks": [
+        "arduino"
+    ],
     "platforms": [
         "teensy",
         "espressif32"
     ],
-    "dependencies": {
-        "SPI": "*",
-        "Wire": "*",
-        "EEPROM": "*",
-        "adafruit/Adafruit Unified Sensor": "^1.1.4",
-        "adafruit/Adafruit BNO055": "^1.4.3",
-        "powerbroker2/SerialTransfer": "^3.1.2",
-        "adafruit/Adafruit APDS9960 Library": "^1.2.2",
-        "adafruit/Adafruit BusIO": "^1.11.3",
-        "adafruit/Adafruit SSD1306": "^2.5.7",
-        "adafruit/Adafruit seesaw Library": "^1.6.3",
-        "adafruit/Adafruit MMC56x3": "^1.0.0",
-        "depau/APDS-9930 Ambient Light and Proximity Sensor": "^1.5.1",
-        "adafruit/Adafruit GFX Library": "^1.11.3",
-        "arduino-libraries/NTPClient": "^3.2.1"
-    },
+    "dependencies": [
+        {
+            "name": "SPI",
+            "version": "*"
+        },
+        {
+            "name": "Wire",
+            "version": "*"
+        },
+        {
+            "name": "EEPROM",
+            "version": "*"
+        },
+        {
+            "name": "adafruit/Adafruit Unified Sensor",
+            "version": "^1.1.4"
+        },
+        {
+            "name": "adafruit/Adafruit BNO055",
+            "version": "^1.4.3"
+        },
+        {
+            "name": "powerbroker2/SerialTransfer",
+            "version": "^3.1.2"
+        },
+        {
+            "name": "adafruit/Adafruit APDS9960 Library",
+            "version": "^1.2.2"
+        },
+        {
+            "name": "adafruit/Adafruit BusIO",
+            "version": "^1.11.3"
+        },
+        {
+            "name": "adafruit/Adafruit SSD1306",
+            "version": "^2.5.7"
+        },
+        {
+            "name": "adafruit/Adafruit seesaw Library",
+            "version": "^1.6.3"
+        },
+        {
+            "name": "adafruit/Adafruit MMC56x3",
+            "version": "^1.0.0"
+        },
+        {
+            "name": "depau/APDS-9930 Ambient Light and Proximity Sensor",
+            "version": "^1.5.1"
+        },
+        {
+            "name": "adafruit/Adafruit GFX Library",
+            "version": "^1.11.3"
+        },
+        {
+            "name": "arduino-libraries/NTPClient",
+            "version": "^3.2.1"
+        },
+        {
+            "name": "mrfaptastic/ESP32 HUB75 LED MATRIX PANEL DMA Display",
+            "version": "3.0.12",
+            "platforms": [
+                "espressif32"
+            ]
+        },
+        {
+            "name": "adafruit/Adafruit DotStar",
+            "version": "^1.2.5",
+            "platforms": [
+                "espressif32"
+            ]
+        },
+        {
+            "name": "adafruit/Adafruit NeoPixel",
+            "version": "^1.12.0"
+        }
+    ],
     "examples": [
         "Examples/VerifyEngine.h",
         "Examples/Protogen/ProtogenHardwareTest.h",
@@ -53,6 +115,7 @@
     ],
     "build": {
         "srcDir": ".",
-        "includeDir": "."
+        "includeDir": ".",
+        "extraScript": "../../esp32/build_sources.py"
     }
 }

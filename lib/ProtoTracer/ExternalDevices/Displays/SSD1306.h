@@ -82,6 +82,9 @@ private:
     const IPixelGroup* facePixels;
     bool externalPreview = false;
     bool previewReady = false;
+    bool mirrored = false;
+    uint32_t startupFrame=0xffffffffu;
+    void ApplyMirror();
 
     /**
      * @brief Resets the display buffer to a blank state.
@@ -102,6 +105,8 @@ private:
     void UpdateFaceInformation();
 
 public:
+    bool IsMirrored() const { return mirrored; }
+    void ToggleMirror();
     // Supply a complete 64x32 frame in display order instead of effect samples.
     void UseExternalPreview() { externalPreview = true; }
     void SetPreviewFrame(const RGBColor* pixels);

@@ -1,10 +1,7 @@
-HUB75 movies
-============
+# Tools
 
-GIF imports are temporarily commented out in `build_movies.py`. The active
-movie picker contains DVD, Rick, Gamecube, and VaporWave. Source GIFs are kept.
-To restore them, uncomment the `GIF_MOVIES` population block, regenerate
-`MoviesData.h`, and update `Movies::PackedCount` to the generated clip count.
+DVD is the only movie; it uses the existing mesh renderer and needs no packed
+movie assets or GIF converter. Other source textures remain for unrelated examples.
 
 ## Face shape editor
 
@@ -39,26 +36,9 @@ For a Windows preview with the same faces, menus, movies, and games, see
 `simulator/Run Simulator.cmd` to launch it without a Teensy.
 
 Press Up to open the activity menu. Left/Right cycle Slots, Pong, Movies, Text, Tetris, and Flappy;
-Enter or Space opens the selection. In Movies, Left/Right cycle the twelve
-available clips, and Enter or Space starts playback. Left/Right also switch
-movies during playback. Up returns to the movie picker, then the activity menu,
-then faces. Slots spins with Space; Pong retains its USB mouse paddle controls.
-
-`python tools/build_movies.py` regenerates `MoviesData.h` after texture changes.
-Install Pillow with `python -m pip install Pillow` for GIF conversion. The generator
-also reads `boyksr.gif` from the repository root, fits it within 51x32 without
-stretching, preserves its original colors, and samples its timing at the existing 42 ms playback interval.
-The generator also includes GIFs in the repository's `gifs` folder, sorted by filename, excluding Jork.
-The picker contains DVD, Rick, Gamecube, VaporWave, Boyksr, Boom, Cupholder, Huh,
-Jarvis, Rally Saab, Saab Ad, and Vert. Left/Right also cycle values in
-the normal face and settings menus, wrapping at either end.
-
-The generator samples every frame to the uncovered 51x32 panel area and losslessly packs
-the sampled palette indices with run/literal encoding. Original textures and
-palettes are preserved. Playback loops at approximately 24 fps; DVD keeps its
-existing 60 fps animation. Jork and Toasters are excluded from Movies. Other source assets remain available in the repository
-but are excluded from the picker and packed data. The generator verifies each frame's size,
-palette indices, and compression round trip.
+Enter or Space opens the selection. Movies contains only DVD. Up returns to the
+movie picker, then the activity menu, then faces. Slots spins with Space; Pong
+retains its USB mouse paddle controls in the Windows simulator and on Teensy.
 
 Press B on any screen to toggle a full-panel Windows 8-style joke blue screen with a sad face and boop error message.
 Press B again to return to the previous screen. Holding B does not retrigger it.

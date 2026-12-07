@@ -25,7 +25,9 @@
  * @def PRINTINFO
  * @brief Define this macro to enable printing live stats, such as FPS and other information.
  */
+#if !defined(ARDUINO_ARCH_ESP32)
 #define PRINTINFO
+#endif
 #if DOXYGEN
 #define PRINTINFO
 #endif

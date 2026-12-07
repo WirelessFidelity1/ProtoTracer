@@ -9,7 +9,9 @@
 #include "../../ExternalDevices/InputDevices/Menu/Games.h"
 #include "../../Assets/Models/OBJ/DVD.h"
 #include "../../Renderer/Utils/Triangle2D.h"
-#include "../../Scene/Materials/Animated/StereoEqualizer.h"
+
+#include "../../ExternalDevices/InputDevices/Menu/FanIndicator.h"
+#include "../../ExternalDevices/InputDevices/Menu/SaabStartup.h"
 
 class ProtogenHUB75Project : public ProtogenProject {
 private:
@@ -20,8 +22,8 @@ private:
     DVD dvd;
     bool wavySelected = false;
     bool tongueSelected = false;
-    bool stereoSelected = false;
-    StereoEqualizer stereo;
+
+
     void ShapeTongue();
     bool matrixEnabled = false;
     void ApplyMatrix();
@@ -95,7 +97,7 @@ private:
         }
     }
     
-	const __FlashStringHelper* faceArray[12] = {F("DEFAULT"), F("ANGRY"), F("DOUBT"), F("FROWN"), F("LOOKUP"), F("SAD"), F("AUDIO1"), F("AUDIO2"), F("AUDIO3"), F("WAVY"), F("TONGUE"), F("STEREO")};
+	const __FlashStringHelper* faceArray[8] = {F("DEFAULT"), F("ANGRY"), F("DOUBT"), F("FROWN"), F("LOOKUP"), F("SAD"), F("WAVY"), F("TONGUE")};
 
     void LinkControlParameters() override {//Called from parent
         AddParameter(NukudeFace::Anger, pM.GetMorphWeightReference(NukudeFace::Anger), 15);
@@ -180,6 +182,8 @@ private:
 
     // use dummy 34 pin for button, using usb keyboard for input, so no button is needed
 public:
+    void ToggleOLEDMirror() { hud.ToggleMirror(); }
+    bool OLEDMirrored() const { return hud.IsMirrored(); }
     bool MatrixEnabled() const { return matrixEnabled; }
 #ifdef PROTOTRACER_SIMULATOR
     bool MouthIsStill() {
@@ -220,15 +224,16 @@ public:
         for (uint16_t y = 0; y < 32; ++y) for (uint16_t x = 0; x < 64; ++x) {
             frame[y * 64 + x] = activity ? Games::Instance().PreviewPixel(x, y)
                 : *pixels->GetColor((31 - y) * 64 + (mirrorFace ? 63 - x : x));
+            FanIndicator::Instance().Pixel(x,y,frame[y*64+x]);
         }
         hud.SetPreviewFrame(frame);
         hud.Update();
     }
 
-    void Render() {
+    FLASHMEM __attribute__((noinline)) void Render() {
         uint32_t start = micros();
         controller.ClearSecondPanel();
-        if (Games::Instance().FastCanvasActive()) {
+        if (Games::Instance().FastCanvasActive() || SaabStartup::Instance().Active()) {
             // The controller presents the game canvas directly; no 3D pass is needed.
             UpdatePreview();
             renderTime = (micros() - start) / 1000000.0f;
@@ -238,18 +243,6 @@ public:
             RenderDVD();
             UpdatePreview();
             renderTime = (micros() - start) / 1000000.0f;
-            return;
-        }
-        if (stereoSelected && !Games::Instance().Active() && Menu::GetPosition().Y >= 96.0f) {
-            for (uint8_t c=0;c<3;++c) {
-                IPixelGroup* pixels=cameras.GetCameras()[c]->GetPixelGroup();
-                for (uint16_t i=0;i<pixels->GetPixelCount();++i) *pixels->GetColor(i)=RGBColor(0,0,0);
-            }
-            IPixelGroup* pixels=cameras.GetMainPixelGroup();
-            for (int y=0;y<32;++y) for (int x=0;x<64;++x)
-                *pixels->GetColor((31-y)*64+x)=stereo.Pixel(x,y);
-            UpdatePreview();
-            renderTime=(micros()-start)/1000000.0f;
             return;
         }
         // The menu slides down from above the camera. Render its visible portion
@@ -269,7 +262,13 @@ public:
         renderTime = (micros() - start) / 1000000.0f;
     }
 
-    ProtogenHUB75Project() : ProtogenProject(&cameras, &controller, 3, Vector2D(), Vector2D(192.0f, 94.0f), 22, 34, 12){
+    ProtogenHUB75Project() : ProtogenProject(&cameras, &controller, 3, Vector2D(), Vector2D(192.0f, 94.0f),
+#if defined(ARDUINO_ARCH_ESP32)
+        Board::Microphone, Board::Button,
+#else
+        22, 34,
+#endif
+        8){
         hud.UseExternalPreview();
         scene.AddObject(pM.GetObject());
         scene.AddObject(deltaDisplayBackground.GetObject());
@@ -295,7 +294,7 @@ public:
     void Update(float ratio) override;
 
     void SelectFace(uint8_t code) {
-        if (IsBooped() && code != 6 && code != 9 && code != 10 && code != 11) {
+        if (IsBooped() && code != 6 && code != 7) {
             Surprised();
             return;
         }
@@ -307,18 +306,14 @@ public:
             case 3: Frown();    break;
             case 4: LookUp();   break;
             case 5: Sad();      break;
-            case 6: AudioReactiveGradientFace();    break;
-            case 7: OscilloscopeFace();             break;
-            case 8: SpectrumAnalyzerFace();        break;
-            case 9: Wavy();                        break;
-            case 10: Tongue();                      break;
-            case 11: stereoSelected=true;           break;
+            case 6: Wavy();                        break;
+            case 7: Tongue();                      break;
             default: Default();                    break;
         }
     }
 
     void SelectFaceFromMorse(uint8_t code) {
-        if (IsBooped() && code != 24 && code != 23 && code != 20 && code != 5) {
+        if (IsBooped() && code != 23 && code != 20) {
             Surprised();
             return;
         }
@@ -331,12 +326,8 @@ public:
             case 19: Sad();         break; // [S]ad
             case 21: LookUp();      break; // Look [U]p
             case 22: LookDown();    break; // Look [V] Down
-            case 24: AudioReactiveGradientFace();   break; // [X] X.X
-            case 25: OscilloscopeFace();            break; // [Y] Oscilloscope
-            case 26: SpectrumAnalyzerFace();        break; // [Z] Spectrum
             case 23: Wavy();                        break; // [W] Wavy
             case 20: Tongue();                      break; // [T] Tongue
-            case 5: stereoSelected=true;            break; // [E] Equalizer
             default: Default();     break; // [H] Happy
         }
     }

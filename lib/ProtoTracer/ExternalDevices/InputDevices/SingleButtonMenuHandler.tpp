@@ -73,6 +73,9 @@ uint8_t MenuHandler<menuCount>::ReadEEPROM(uint16_t index) {
 template <uint8_t menuCount>
 void MenuHandler<menuCount>::WriteEEPROM(uint16_t index, uint8_t value) {
     EEPROM.write(index, value);
+#if defined(ARDUINO_ARCH_ESP32)
+    EEPROM.commit();
+#endif
 }
 
 template <uint8_t menuCount>

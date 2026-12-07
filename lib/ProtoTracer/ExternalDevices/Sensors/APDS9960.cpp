@@ -17,7 +17,9 @@ bool APDS9960::Initialize(uint8_t threshold) {
     Wire.setClock(100000); // for longer-range transmissions
     Wire.begin();
 
-#ifdef WS35
+#if defined(ARDUINO_ARCH_ESP32)
+    // Pin assignments were set by setup() before initializing this device.
+#elif defined(WS35)
     Wire.setSDA(19);
     Wire.setSCL(18);
 #else

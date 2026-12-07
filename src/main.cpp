@@ -23,7 +23,14 @@
 #if defined(PROJECT_PROTOGEN_HUB75)
     #include "ExternalDevices/InputDevices/Menu/Games.h"
     #include "Examples/Protogen/ProtogenHUB75Project.h"
+    #if defined(ARDUINO_ARCH_ESP32)
+    #include <esp_heap_caps.h>
+    #include <new>
+    static ProtogenHUB75Project* espProject=nullptr;
+    #define project (*espProject)
+    #else
     ProtogenHUB75Project project; ///< Instance of the Protogen HUB75 project.
+    #endif
 
 #elif defined(PROJECT_PROTOGEN_WS35)
     #include "Examples/Protogen/ProtogenWS35Project.h"
@@ -52,6 +59,23 @@ void setup() {
     Serial.begin(115200); ///< Initializes the serial port for debugging.
     Serial.println("\nStarting...");
 
+#if defined(ARDUINO_ARCH_ESP32)
+    if (!EEPROM.begin(128)) {
+        Serial.println("EEPROM initialization failed");
+        while (true) delay(1000);
+    }
+    if (!psramFound()) {
+        Serial.println("PSRAM unavailable: select an N8R8 board with qio_opi memory");
+        while (true) delay(1000);
+    }
+    void* projectStorage=heap_caps_malloc(sizeof(ProtogenHUB75Project),MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!projectStorage) {
+        Serial.println("Project PSRAM allocation failed");
+        while (true) delay(1000);
+    }
+    espProject=new (projectStorage) ProtogenHUB75Project();
+    Wire.begin(Board::SDA, Board::SCL);
+#endif
     ButtonHandler::BeginUSB();
 
     #ifndef PROJECT_VERIFY_HARDWARE
@@ -75,6 +99,10 @@ void setup() {
 void loop() {
 
     ButtonHandler::UpdateUSB();
+#if defined(ARDUINO_ARCH_ESP32)
+    IntervalTimer::Service();
+    delay(1); // Yield to USB, audio sampling and the watchdog.
+#endif
     #if defined(PROJECT_PROTOGEN_HUB75)
     // Keep servicing USB while pacing game canvases and DVD at 60 frames/second.
     static uint32_t pacedFrameTime = 0;

@@ -502,6 +502,8 @@ public:
      * @return The fan speed index (0-10).
      */
     static uint8_t GetFanExt();
+    static void ToggleFans();
+    static uint8_t GetDefogMode(); // OFF=0, ON=1, MAX=2.
 
     /**
      * @brief Returns how much of the menu is shown, typically normalized (0.0 to 1.0).

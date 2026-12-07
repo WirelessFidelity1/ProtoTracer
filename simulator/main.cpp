@@ -12,6 +12,7 @@
 #include "USBHost_t36.h"
 #include "EEPROM.h"
 #include "Examples/Protogen/ProtogenHUB75Project.h"
+#include "ExternalDevices/InputDevices/Menu/SaabStartup.h"
 
 namespace Simulator { extern float audioLevel; extern bool deterministic; extern uint32_t simulatedMicros; }
 static ProtogenHUB75Project project;
@@ -26,6 +27,9 @@ static uint8_t HID(WPARAM key) {
         case VK_LEFT:return 0x50; case VK_RIGHT:return 0x4f;
         case VK_RETURN:return 0x28; case VK_SPACE:return 0x2c;
         case VK_ESCAPE:return 0x29; case 'B':return 0x05; case 'M':return 0x10;
+        case 'D':return 0x07;
+        case 'R':return 0x15;
+        case 'S':return 0x16;
         default:return 0;
     }
 }
@@ -58,7 +62,7 @@ static void Draw(HDC dc) {
     auto font=CreateFontA(18,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,ANSI_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,"Segoe UI");
     auto old=SelectObject(dc,font);
     Label(dc,28,18,"PROTOTRACER / WINDOWS SIMULATOR",RGB(80,225,235));
-    Label(dc,28,48,"Shared firmware renderer, menus, games and packed movies. No Teensy required.");
+    Label(dc,28,48,"ESP32-S3 / shared renderer, menus, games and DVD. No board required.");
     uint32_t panel[2048];
     for(int p=0;p<2;++p) {
         Label(dc,28+p*490,85,p==0 ? "LEFT PANEL / 64 x 32" : "RIGHT PANEL / 64 x 32");
@@ -85,7 +89,7 @@ static void Draw(HDC dc) {
     Label(dc,450,510,status);
     snprintf(status,sizeof(status),"Frame %.1f ms   /   BOOP setting: %s",frameMs,Menu::UseBoopSensor() ? "ON" : "OFF"); Label(dc,450,540,status);
     Label(dc,28,593,"Up: activities / back    Left / Right: select    Enter: settings / launch    Space: action");
-    Label(dc,28,620,"Mouse: Pong paddle    B: blue screen    M: Matrix face effect    Text: type normally");
+    Label(dc,28,620,"B: blue screen   R: Matrix   D / 3 right-clicks: fans   M: mirror OLED   S: Saab startup");
     Label(dc,28,647,"Enable BOOP in settings for sensor actions. F2 works while typing. Close window to quit.");
     SelectObject(dc,old); DeleteObject(font);
 }
@@ -131,8 +135,8 @@ static LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM key,LPARAM pa
             Simulator::mouseButtons=1; Simulator::mouseChanged=true; SetCapture(window); return 0;
         case WM_LBUTTONUP:
             Simulator::mouseButtons=0; Simulator::mouseChanged=true; ReleaseCapture(); return 0;
-        case WM_RBUTTONDOWN:Simulator::boop=true; SetCapture(window); return 0;
-        case WM_RBUTTONUP:Simulator::boop=false; ReleaseCapture(); return 0;
+        case WM_RBUTTONDOWN:Simulator::boop=true; Simulator::mouseButtons|=2; Simulator::mouseChanged=true; SetCapture(window); return 0;
+        case WM_RBUTTONUP:Simulator::boop=false; Simulator::mouseButtons&=~2; Simulator::mouseChanged=true; ReleaseCapture(); return 0;
         case WM_MOUSEWHEEL:
             Simulator::audioLevel=constrain(Simulator::audioLevel+GET_WHEEL_DELTA_WPARAM(key)/1200.0f,0.0f,1.0f);
             audioEnabled=Simulator::audioLevel>0; return 0;
@@ -150,17 +154,121 @@ static int SelfTest() {
     auto check=[&](bool ok,const char* label) { report<<(ok ? "PASS " : "FAIL ")<<label<<"\n"; report.flush(); if(!ok) throw std::runtime_error(label); };
     try {
         Frames(360);
+        Key('S',true); Frames(90);
+        check(SaabStartup::Instance().Active(),"S starts the Saab HUD sequence");
+        uint32_t oledFramesBefore=Simulator::oledFrames;
+        Screenshot("simulator-saab-startup-scan.bmp");
+        auto startupHeight=[]() {
+            int first=32,last=-1;
+            for (int y=0;y<32;++y) for (int x=0;x<51;++x)
+                if (SaabStartup::Instance().Pixel(x,y).G) { first=min(first,y); last=max(last,y); }
+            return last-first+1;
+        };
+        Key('S',true); Frames(30);
+        check(Simulator::oledFrames-oledFramesBefore==30,"Saab startup refreshes OLED every 60 Hz frame");
+        int narrowLogo=startupHeight();
+        Screenshot("simulator-saab-unfold-early.bmp");
+        Frames(40); int mediumLogo=startupHeight();
+        bool hasSubpixelCoverage=false;
+        for (int y=0;y<32;++y) for (int x=0;x<51;++x) {
+            uint8_t g=SaabStartup::Instance().Pixel(x,y).G;
+            hasSubpixelCoverage |= g>0 && g<255;
+        }
+        check(hasSubpixelCoverage,"Saab movement blends between LED rows instead of snapping");
+        Screenshot("simulator-saab-unfold-middle.bmp");
+        Frames(40); int expandedLogo=startupHeight();
+        Screenshot("simulator-saab-unfold-late.bmp");
+        check(narrowLogo<mediumLogo && mediumLogo<expandedLogo,
+            "Saab scan line gradually unfolds the full logo and wordmark");
+        bool continuousFrame=true;
+        for (int frame=0;frame<40;++frame) {
+            Frames(1);
+            int topLight=0,bottomLight=0;
+            for (int y=0;y<6;++y) topLight+=SaabStartup::Instance().Pixel(4,y).G;
+            for (int y=26;y<32;++y) bottomLight+=SaabStartup::Instance().Pixel(4,y).G;
+            continuousFrame &= topLight>=200 && bottomLight>=200;
+        }
+        check(continuousFrame,"Saab reveal lines remain lit as the corner frame forms");
+        check(std::any_of(std::begin(Simulator::panels),std::end(Simulator::panels),[](rgb24 c){return c.green==255 && c.red==0;}),
+            "Saab startup renders green logo on the panels");
+        Screenshot("simulator-saab-startup-logo.bmp");
+        Frames(100); Screenshot("simulator-saab-startup-brackets.bmp");
+        Frames(90);
+        check(!SaabStartup::Instance().Active(),"Saab startup finishes once despite held S");
+        Key('S',false);
+        check(Menu::GetFaceState()==0 && !Games::Instance().Active(),"Saab startup preserves the selected face and activity");
+        uint8_t originalOLED[sizeof(Simulator::oled)];
+        memcpy(originalOLED,Simulator::oled,sizeof(originalOLED));
+        project.ToggleOLEDMirror();
+        bool reflectionCorrect=true;
+        for (int y=0;y<64;++y) for (int x=0;x<128;++x)
+            reflectionCorrect &= Simulator::oled[y*128+x]==originalOLED[(63-y)*128+x];
+        check(reflectionCorrect && project.OLEDMirrored(),"OLED mirror reflects the entire display vertically");
+        project.ToggleOLEDMirror();
+        check(memcmp(originalOLED,Simulator::oled,sizeof(originalOLED))==0,"OLED mirror round trip restores every pixel");
+        Key('M',true); Frames(1); Key('M',true); Frames(1);
+        check(project.OLEDMirrored() && EEPROM.read(67)==1,"M saves mirror preference and ignores held-key repeats");
+        Screenshot("simulator-oled-mirrored.bmp");
+        Key('M',false); Press('M');
+        check(!project.OLEDMirrored() && EEPROM.read(67)==0,"M toggles OLED mirroring off");
+        Press('D');
+        check(project.FanPWM()==128 && project.ExternalFanPWM()==128 && Menu::GetDefogMode()==1,"D cycles OFF to ON at 50 percent for both fans");
+        Screenshot("simulator-fan-on.bmp");
+        Key('D',true); Frames(1); Key('D',true); Frames(1);
+        check(project.FanPWM()==255 && project.ExternalFanPWM()==255 && Menu::GetDefogMode()==2,"held D advances only once from ON to MAX");
+        Key('D',false); Screenshot("simulator-fan-max.bmp");
+        RGBColor maxLabel(0,0,0);
+        check(FanIndicator::Instance().Pixel(33,24,maxLabel),"MAX label renders its X");
+        Press('D');
+        check(project.FanPWM()==0 && project.ExternalFanPWM()==0 && Menu::GetDefogMode()==0,"D cycles MAX to OFF for both fans");
+        Frames(20); Screenshot("simulator-fan-off.bmp");
+        check(FanIndicator::Instance().Active(),"fan toggle shows defrost status overlay");
+        check(std::any_of(std::begin(Simulator::panels),std::end(Simulator::panels),[](rgb24 c){return c.red==255 && c.green==230 && c.blue==0;}),
+            "yellow defrost symbol renders on the visor");
+        RGBColor indicatorPixel(3,4,5);
+        check(!FanIndicator::Instance().Pixel(10,1,indicatorPixel) && indicatorPixel.R==3,
+            "defrost icon background stays transparent");
+        check(FanIndicator::Instance().Pixel(33,24,indicatorPixel),"OFF label includes the second F");
+        Frames(68);
+        indicatorPixel=RGBColor(10,20,100);
+        FanIndicator::Instance().Pixel(33,24,indicatorPixel);
+        uint8_t halfwayBlue=indicatorPixel.B;
+        check(indicatorPixel.R>10 && indicatorPixel.R<255 && halfwayBlue>0 && halfwayBlue<100,
+            "defrost icon and text fade into the underlying scene");
+        Frames(10);
+        indicatorPixel=RGBColor(10,20,100);
+        FanIndicator::Instance().Pixel(33,24,indicatorPixel);
+        check(indicatorPixel.B>halfwayBlue,"defrost overlay becomes more transparent as it fades");
+        Frames(42); check(!FanIndicator::Instance().Active(),"defrost status overlay clears without blocking");
+        auto rightClick=[]() {
+            Simulator::mouseButtons|=2; Simulator::mouseChanged=true; Frames(1);
+            Simulator::mouseButtons&=~2; Simulator::mouseChanged=true; Frames(1);
+        };
+        rightClick(); rightClick();
+        check(project.FanPWM()==0,"two right-clicks do not toggle defrost");
+        rightClick();
+        check(project.FanPWM()==128 && project.ExternalFanPWM()==128 && FanIndicator::Instance().Active(),"three right-clicks select ON at 50 percent");
+        Simulator::mouseButtons|=2; Simulator::mouseChanged=true; Frames(30);
+        check(project.FanPWM()==128,"holding right mouse does not repeat defrost");
+        Simulator::mouseButtons&=~2; Simulator::mouseChanged=true; Frames(60);
+        rightClick(); Frames(60); rightClick();
+        check(project.FanPWM()==128,"spaced right-clicks do not form a triple click");
+        Frames(60); rightClick(); rightClick(); rightClick();
+        check(project.FanPWM()==255 && project.ExternalFanPWM()==255,"another triple right-click selects MAX");
+        rightClick(); rightClick(); rightClick();
+        check(project.FanPWM()==0 && project.ExternalFanPWM()==0,"third triple right-click cycles MAX to OFF");
+        Frames(120);
         check(std::any_of(std::begin(Simulator::panels),std::end(Simulator::panels),[](rgb24 c){return c.red||c.green||c.blue;}),"face renderer produces pixels");
         check(std::any_of(std::begin(Simulator::oled),std::end(Simulator::oled),[](uint8_t c){return c!=0;}),"OLED renders firmware HUD");
         Screenshot("simulator-face.bmp");
-        Press('M'); Frames(60);
-        check(project.MatrixEnabled(),"M enables Matrix face effect");
+        Press('R'); Frames(60);
+        check(project.MatrixEnabled(),"R enables Matrix face effect");
         Screenshot("simulator-matrix.bmp");
-        Key('M',true); Frames(1); Key('M',true); Frames(1);
-        check(!project.MatrixEnabled(),"held M does not repeatedly toggle Matrix");
-        Key('M',false);
-        for(int i=0;i<9;++i) { Press(VK_RIGHT); Frames(10); }
-        check(Menu::GetFaceState()==9,"Wavy face is selectable");
+        Key('R',true); Frames(1); Key('R',true); Frames(1);
+        check(!project.MatrixEnabled(),"held R does not repeatedly toggle Matrix");
+        Key('R',false);
+        for(int i=0;i<6;++i) { Press(VK_RIGHT); Frames(10); }
+        check(Menu::GetFaceState()==6,"Wavy face is selectable");
         Frames(120); Screenshot("simulator-wavy.bmp");
         bool wavyNeverBlinks = true;
         for(int i=0;i<600;++i) { Frames(1); wavyNeverBlinks &= project.WavyEyeIsOpen(); }
@@ -172,27 +280,16 @@ static int SelfTest() {
         check(project.WavyEyeIsOpen(),"Wavy ignores the enabled boop sensor");
         Simulator::boop=false; Frames(2);
         Press(VK_RIGHT); Frames(10);
-        check(Menu::GetFaceState()==10,"Tongue face is selectable");
+        check(Menu::GetFaceState()==7,"Tongue face is selectable");
         Frames(180); Screenshot("simulator-tongue.bmp");
         check(project.TongueEyeIsOpen(),"Tongue X eye stays open");
         check(project.MouthIsStill(),"Tongue ignores microphone mouth animation");
         Simulator::boop=true; Frames(60);
         check(project.TongueEyeIsOpen(),"Tongue ignores the enabled boop sensor");
         Simulator::boop=false; Frames(2);
-        Press('M'); Frames(60); Screenshot("simulator-tongue-matrix.bmp"); Press('M');
+        Press('R'); Frames(60); Screenshot("simulator-tongue-matrix.bmp"); Press('R');
         Press(VK_RIGHT); Frames(120);
-        check(Menu::GetFaceState()==11,"Stereo equalizer face is selectable");
-        check(project.BaseTopologyRestored(),"leaving Tongue restores the normal face mesh");
-        Screenshot("simulator-stereo.bmp");
-        auto stereoLit=[]() {
-            return std::count_if(std::begin(Simulator::panels),std::end(Simulator::panels),[](rgb24 c){return c.red || c.green || c.blue;});
-        };
-        check(stereoLit()>50,"Stereo equalizer responds to audio");
-        Simulator::audioLevel=0; Frames(300);
-        check(stereoLit()==0,"Stereo equalizer and peak bars decay to silence");
-        Simulator::audioLevel=0.9f;
-        Press(VK_RIGHT); Frames(120);
-        check(Menu::GetFaceState()==0,"face selection wraps through all twelve faces");
+        check(Menu::GetFaceState()==0,"face selection wraps through all eight faces");
         check(project.BaseTopologyRestored(),"leaving Tongue restores the normal face mesh");
         check(!project.MouthIsStill(),"microphone mouth animation resumes on the default face");
         Simulator::audioLevel=0;
@@ -239,33 +336,42 @@ static int SelfTest() {
         checkMenuPreview();
         for(int i=0;i<Movies::Count;++i) {
             Press(VK_RETURN); Frames(20);
-            if (i == Movies::Dino) {
-                check(Games::Instance().FastCanvasActive(),"Dino movie uses the game canvas");
-                int jumpingFrames=0;
-                for (int frame=0;frame<600;++frame) {
-                    Frames(1);
-                    bool airborne=false;
-                    for (int y=7;y<16;++y) for (int x=3;x<15;++x) {
-                        RGBColor c=Games::Instance().Pixel(x,y);
-                        airborne |= c.R==225 && c.G==225 && c.B==225;
-                    }
-                    jumpingFrames+=airborne;
-                }
-                check(jumpingFrames>60,"Dino movie runs and jumps without input");
-                Screenshot("simulator-dino-movie.bmp");
+            check(Movies::Count == 1 && strcmp(Movies::Name(i),"DVD")==0,
+                "DVD is the only movie");
+            check(Games::Instance().DVDActive(),"DVD playback uses the mesh renderer");
+            rgb24 dvdBefore[4096];
+            memcpy(dvdBefore,Simulator::panels,sizeof(dvdBefore));
+            Frames(60);
+            int movingPixels=0,litPixels[2]={0,0};
+            for (int pixel=0;pixel<4096;++pixel) {
+                auto color=Simulator::panels[pixel];
+                auto before=dvdBefore[pixel];
+                if (color.red!=before.red || color.green!=before.green || color.blue!=before.blue) ++movingPixels;
+                if (color.red || color.green || color.blue) ++litPixels[pixel/2048];
             }
+            check(movingPixels>20 && litPixels[0]>20 && litPixels[1]>20,
+                "DVD moves and renders on both panels");
             Press(VK_RIGHT);
+            check(Games::Instance().DVDActive(),"Right wraps to DVD during playback");
+            Press(VK_LEFT);
+            check(Games::Instance().DVDActive(),"Left wraps to DVD during playback");
         }
         check(Games::Instance().Active(),"every movie selection and playback wraps safely");
         Screenshot("simulator-movies.bmp");
         Press(VK_UP); Press(VK_UP); // movie picker -> activities
         Press(VK_RIGHT); Press(VK_RETURN); // Text
+        Press('D');
+        check(project.FanPWM()==0 && !FanIndicator::Instance().Active(),"typing D leaves fans and status overlay unchanged");
+        Press('M'); check(!project.OLEDMirrored(),"typing M does not mirror the OLED");
+        Press('S'); check(!SaabStartup::Instance().Active(),"typing S does not start the Saab sequence");
         for(char c:std::string("HELLO WINDOWS")) Simulator::textPress(c);
         Simulator::textPress(13); Frames(90); Screenshot("simulator-text.bmp");
         Press(VK_UP); Press(VK_RIGHT); Press(VK_RETURN); Frames(30); Press(VK_SPACE); Frames(30); // Tetris
         Press(VK_UP); Press(VK_RIGHT); Press(VK_RETURN); Press(VK_SPACE); Frames(90); // Flappy
         Press(VK_UP); Press(VK_RIGHT); Press(VK_RETURN); Frames(5);
         check(Games::Instance().DinoActive(),"Dino launches through shared keyboard path");
+        Press('D'); check(project.FanPWM()==128 && project.ExternalFanPWM()==128,"D updates fans during fast-canvas games");
+        Press('D'); Press('D'); Frames(120);
         auto dinoTop=[]() {
             for(int y=0;y<28;++y) for(int x=3;x<15;++x) {
                 RGBColor c=Games::Instance().Pixel(x,y);
