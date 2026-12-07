@@ -178,13 +178,17 @@ void ProtogenProject::UpdateAntenna() {
     if (now-fadeStarted >= 550) fadeRunning = false;
 }
 
+void ProtogenProject::UpdateFans() {
+    fanController.SetPWM(Menu::GetFanSpeed()==5 ? 128 : uint16_t(Menu::GetFanSpeed())*255/9);
+    fanControllerExt.SetPWM(Menu::GetFanExt()==5 ? 128 : uint16_t(Menu::GetFanExt())*255/9);
+}
+
 void ProtogenProject::UpdateFace(float ratio) {
     while(!frameLimiter.IsReady()) delay(1);
 
     Menu::Update(ratio);
 
-    fanController.SetPWM(Menu::GetFanSpeed() * 25);
-    fanControllerExt.SetPWM(Menu::GetFanExt() * 25);
+    UpdateFans();
 
     UpdateAntenna();
 

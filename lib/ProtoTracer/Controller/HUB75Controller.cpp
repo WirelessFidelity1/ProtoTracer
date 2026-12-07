@@ -1,6 +1,8 @@
 #include "HUB75Controller.h"
 #include "../ExternalDevices/InputDevices/Menu/Games.h"
 #include "../ExternalDevices/InputDevices/Menu/Menu.h"
+#include "../ExternalDevices/InputDevices/Menu/FanIndicator.h"
+#include "../ExternalDevices/InputDevices/Menu/SaabStartup.h"
 
 // Keep transition images in RAM2, preserving RAM1 stack space for rendering.
 DMAMEM RGBColor HUB75Controller::displayFrame[2 * 64 * 32];
@@ -77,8 +79,16 @@ void HUB75Controller::Display(){
                 const RGBColor& color = secondPanelPixels[pixelNum];
                 firstColor = rgb24(color.R, color.G, color.B);
             }
-            displayFrame[(31-y)*64+x] = RGBColor(firstColor.red, firstColor.green, firstColor.blue);
-            displayFrame[2048+(31-y)*64+secondPanelX] = RGBColor(rgbColor.red, rgbColor.green, rgbColor.blue);
+            RGBColor first(firstColor.red,firstColor.green,firstColor.blue);
+            RGBColor second(rgbColor.red,rgbColor.green,rgbColor.blue);
+            FanIndicator::Instance().Pixel(x,31-y,first);
+            FanIndicator::Instance().Pixel(secondPanelX-13,31-y,second);
+            if (SaabStartup::Instance().Active()) {
+                first=SaabStartup::Instance().Pixel(x,31-y);
+                second=SaabStartup::Instance().Pixel(secondPanelX-13,31-y);
+            }
+            displayFrame[(31-y)*64+x] = first;
+            displayFrame[2048+(31-y)*64+secondPanelX] = second;
         }
     }
 

@@ -502,6 +502,21 @@ void Menu::SetFanSpeed(uint8_t fanSpeed) {
     Menu::fanSpeed = fanSpeed;
 }
 
+void Menu::ToggleFans() {
+    uint8_t mode=GetDefogMode();
+    uint8_t value=mode==0 ? 5 : mode==1 ? 9 : 0;
+    if (isSecondary) { fanSpeed=value; fanExt=value; }
+    else {
+        MenuHandler<menuCount>::SetDefaultValue(FanSpeed,value);
+        MenuHandler<menuCount>::SetDefaultValue(FanExt,value);
+    }
+}
+
+uint8_t Menu::GetDefogMode() {
+    if (GetFanSpeed()==0 && GetFanExt()==0) return 0;
+    return GetFanSpeed()==9 && GetFanExt()==9 ? 2 : 1;
+}
+
 uint8_t Menu::GetFanSpeed() {
     if (isSecondary) return fanSpeed;
     else return MenuHandler<menuCount>::GetMenuValue(FanSpeed);

@@ -290,7 +290,9 @@ public:
     bool Active() const { return bsod || screen != Faces; }
     bool BSODActive() const { return bsod; }
     bool UpMenuActive() const { return screen != Faces; }
-    RGBColor PreviewPixel(int x, int y) const {
+    FLASHMEM __attribute__((noinline)) RGBColor PreviewPixel(int x, int y) const {
+        if (!bsod && screen==MoviePlayback && selectedMovie!=0)
+            return Movies::PreviewPixel(x,y);
         if (!bsod && screen == ScrollingText) return textScroller.Pixel(x,y,true);
         RGBColor color = Pixel(x, y);
         // The OLED treats any nonblack color as white. Drop the menu's dim
@@ -304,8 +306,7 @@ public:
     bool DVDActive() const { return !bsod && screen == MoviePlayback && selectedMovie == 0; }
     bool DinoActive() const { return !bsod && screen == Dino; }
     bool FastCanvasActive() const {
-        return !bsod && (screen == Dino || screen == Merge
-            || (screen == MoviePlayback && Movies::IsScreensaver(selectedMovie)));
+        return !bsod && (screen == Dino || screen == Merge);
     }
     RGBColor Pixel(int x, int y, bool rearOnLeft = false) const {
         // The blue screen fills both physical panels, including the game margin.
@@ -315,7 +316,7 @@ public:
         // Translate the same game to the front of either physical panel.
         int localX = x - (rearOnLeft ? 64-VisibleWidth : 0);
         if (localX < 0 || localX >= VisibleWidth) return black;
-        if (!bsod && screen == MoviePlayback && selectedMovie != 0 && selectedMovie != Movies::Dino) return Movies::Pixel(localX, y);
+        if (!bsod && screen == MoviePlayback && selectedMovie != 0) return Movies::Pixel(localX, y);
         return pixels[y*64+localX];
     }
     FLASHMEM __attribute__((noinline)) void Update() {
@@ -390,19 +391,13 @@ public:
         if (direction && !up && (screen == MovieSelection || screen == MoviePlayback)) {
             selectedMovie = (selectedMovie + Movies::Count + direction) % Movies::Count;
             Movies::Start(selectedMovie);
-            if (selectedMovie == Movies::Dino) arcade.ResetDino();
         }
         if (screen == MovieSelection && (enter || space) && !up) {
             screen = MoviePlayback;
             Movies::Start(selectedMovie);
-            if (selectedMovie == Movies::Dino) arcade.ResetDino();
         }
         if (screen == MoviePlayback) {
-            if (selectedMovie == Movies::Dino) {
-                arcade.UpdateDino(dt,false,true);
-                for (int y=0;y<32;++y) for (int x=0;x<VisibleWidth;++x)
-                    pixels[y*64+x]=arcade.Pixel(x,y);
-            } else Movies::Update();
+            Movies::Update();
             return;
         }
         if ((space || (enter && screen == Selection)) && !up) {

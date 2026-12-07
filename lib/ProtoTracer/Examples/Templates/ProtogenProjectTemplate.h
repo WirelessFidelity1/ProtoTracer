@@ -154,7 +154,7 @@ private:
     /**
      * @brief Fan controller for controlling a fan's PWM. External cheek fans.
      */
-    FanController fanControllerExt = FanController(23);    
+    FanController fanControllerExt = FanController(23);
 
     /**
      * @brief Gesture sensor used for detecting "boops."
@@ -216,6 +216,7 @@ private:
     TimeStep frameLimiter = TimeStep(120);
 
 protected:
+    void UpdateFans();
     void UpdateAntenna();
     /**
      * @enum Color
@@ -604,6 +605,10 @@ protected:
     Material* GetBackgroundMaterial();
 
 public:
+#ifdef PROTOTRACER_SIMULATOR
+    uint8_t FanPWM() { return fanController.GetPWM(); }
+    uint8_t ExternalFanPWM() { return fanControllerExt.GetPWM(); }
+#endif
     /**
      * @brief Constructs a ProtogenProject instance.
      * @param cameras Pointer to the project's CameraManager.

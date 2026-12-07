@@ -16,6 +16,13 @@ volatile bool ButtonHandler::bPressed = false;
 bool ButtonHandler::bHeld = false;
 volatile bool ButtonHandler::mPressed = false;
 bool ButtonHandler::mHeld = false;
+volatile bool ButtonHandler::dPressed = false;
+bool ButtonHandler::dHeld = false;
+volatile bool ButtonHandler::rPressed = false;
+bool ButtonHandler::rHeld = false;
+bool ButtonHandler::rightTriplePressed = false;
+volatile bool ButtonHandler::sPressed = false;
+bool ButtonHandler::sHeld = false;
 volatile bool ButtonHandler::textInputActive = false;
 volatile uint8_t ButtonHandler::textHead = 0, ButtonHandler::textTail = 0;
 volatile char ButtonHandler::textKeys[64] = {};
@@ -46,6 +53,9 @@ void ButtonHandler::OnRawPress(uint8_t keycode) {
     #if defined(PROJECT_PROTOGEN_HUB75)
     if (keycode == 0x05 && !bHeld) { bHeld = true; bPressed = true; }
     if (keycode == 0x10 && !mHeld) { mHeld = true; mPressed = true; }
+    if (keycode == 0x07 && !dHeld) { dHeld = true; dPressed = true; }
+    if (keycode == 0x15 && !rHeld) { rHeld = true; rPressed = true; }
+    if (keycode == 0x16 && !sHeld) { sHeld = true; sPressed = true; }
     if (keycode == 0x52) upPressed = true;
     if (keycode == 0x51) downPressed = true;
     if (keycode == 0x2C) spacePressed = true;
@@ -72,6 +82,9 @@ void ButtonHandler::OnRawPress(uint8_t keycode) {
 void ButtonHandler::OnRawRelease(uint8_t keycode) {
     if (keycode == 0x05) bHeld = false;
     if (keycode == 0x10) mHeld = false;
+    if (keycode == 0x07) dHeld = false;
+    if (keycode == 0x15) rHeld = false;
+    if (keycode == 0x16) sHeld = false;
 }
 
 
@@ -100,6 +113,9 @@ void ButtonHandler::UpdateUSB() {
 
 bool ButtonHandler::ReadMouse(int& x, int& y, uint8_t& buttons) {
     static uint8_t heldButtons = 0;
+    static bool rightHeld=false;
+    static uint8_t rightClicks=0;
+    static uint32_t clickStarted=0;
     x = 0; y = 0;
     bool connected = static_cast<USBHIDInput&>(mouse1).operator bool();
     if (mouse1.available()) {
@@ -109,6 +125,14 @@ bool ButtonHandler::ReadMouse(int& x, int& y, uint8_t& buttons) {
         mouse1.mouseDataClear();
     }
     if (!connected) heldButtons = 0;
+    uint32_t now=millis();
+    if (!connected || now-clickStarted>900) rightClicks=0;
+    bool rightDown=(heldButtons&2)!=0;
+    if (rightDown && !rightHeld) {
+        if (!rightClicks) clickStarted=now;
+        if (++rightClicks==3) { rightTriplePressed=true; rightClicks=0; }
+    }
+    rightHeld=rightDown;
     buttons = heldButtons;
     return connected;
 }
@@ -173,6 +197,12 @@ void ButtonHandler::SetTextInputActive(bool active) {
     bHeld = false;
     mPressed = false;
     mHeld = false;
+    dPressed = false;
+    dHeld = false;
+    rPressed = false;
+    rHeld = false;
+    sPressed = false;
+    sHeld = false;
     textInputActive = active;
 }
 
@@ -201,6 +231,30 @@ bool ButtonHandler::GetBPressed() {
 bool ButtonHandler::GetMPressed() {
     bool pressed = mPressed;
     mPressed = false;
+    return pressed;
+}
+
+bool ButtonHandler::GetDPressed() {
+    bool pressed=dPressed;
+    dPressed=false;
+    return pressed;
+}
+
+bool ButtonHandler::GetRPressed() {
+    bool pressed=rPressed;
+    rPressed=false;
+    return pressed;
+}
+
+bool ButtonHandler::GetRightTriplePressed() {
+    bool pressed=rightTriplePressed;
+    rightTriplePressed=false;
+    return pressed;
+}
+
+bool ButtonHandler::GetSPressed() {
+    bool pressed=sPressed;
+    sPressed=false;
     return pressed;
 }
 
